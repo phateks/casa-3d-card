@@ -17,7 +17,7 @@ Card Lovelace pentru Home Assistant cu modelul 3D al casei din Dobrovăț (parte
 
 **Prin HACS (recomandat):** HACS → ⋮ → Custom repositories → `https://github.com/phateks/casa-3d-card`, tip *Dashboard*. Instalează „Casa 3D”, apoi pune cardul pe un view de tip **Panel** (vezi `example-config.yaml`). În listă apare ca „Casa 3D” (`type: custom:house-3d-card`).
 
-**Manual:** copiază `dist/casa-3d-card.js` în `/config/www/`, apoi Setări → Dashboards → ⋮ → Resources → `/local/casa-3d-card.js?v=1.2.0`, de tip „JavaScript module”. La fiecare versiune nouă schimbă `?v=`.
+**Manual:** copiază `dist/casa-3d-card.js` în `/config/www/`, apoi Setări → Dashboards → ⋮ → Resources → `/local/casa-3d-card.js?v=1.2.1`, de tip „JavaScript module”. La fiecare versiune nouă schimbă `?v=`.
 
 Cardul e un singur fișier: scena 3D (`src/scene.html`) și Three.js sunt incluse în el la build, iar scena rulează într-un iframe creat din memorie.
 

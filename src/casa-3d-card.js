@@ -2,7 +2,7 @@
  * Scena rulează într-un iframe (blob same-origin creat din H3D_SCENE), cardul îi trimite stările și execută comenzile primite.
  * Fișierul din dist/ e generat de build.mjs: scena (src/scene.html) și Three.js sunt incluse în el, deci cardul e un singur fișier.
  * Același protocol ca apartment-3d-card; editor vizual inclus. */
-const H3D_VERSION = '1.2.0';
+const H3D_VERSION = '1.2.1';
 // înlocuit la build cu conținutul lui src/scene.html (cu Three.js inclus)
 const H3D_SCENE = /*__SCENE__*/'';
 let H3D_SCENE_URL = null;
