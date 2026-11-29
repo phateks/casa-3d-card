@@ -1,0 +1,50 @@
+# Exemplu de configurație pentru house-3d-card.
+# Înlocuiește entitățile cu ale tale; ce lași gol apare „în lucru” în model.
+type: custom:house-3d-card
+title: Casa
+height: 100%
+sun_entity: sun.sun
+weather_entity: weather.forecast_home
+entities:
+  living: ""
+  dining: ""
+  island: ""
+  kitchen: ""
+  hall: ""
+  entry: ""
+  master: ""
+  dressing: ""
+  bath: ""
+  wc: ""
+  laundry: ""
+  bed1: ""
+  bed2: ""
+  bath2: ""
+  terrace_master: ""     # aplicele din stânga/dreapta ușii dormitorului
+  terrace_living: ""     # aplicele din stânga/dreapta ușii livingului
+  terrace_ceiling: ""    # lumina de tavan de pe terasa acoperită
+  curtain_living: ""     # cover.*
+  curtain_master: ""     # cover.*
+  tv_living: ""          # media_player.*
+  tv_master: ""          # media_player.*
+  tv_bed2: ""            # media_player.*
+wake:                    # opțional: button/script/switch pentru Wake-on-LAN
+  tv_living: ""
+  tv_master: ""
+  tv_bed2: ""
+temperatures:
+  living: ""
+  master: ""
+  bed1: ""
+  bed2: ""
+humidity: {}
+windows:
+  living: ""
+  master: ""
+  bed1: ""
+  bed2: ""
+popups:
+  panel:
+    type: custom:energy-flow-card
+    title: Casa
+    meters: []

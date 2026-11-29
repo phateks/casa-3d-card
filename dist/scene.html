@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Casa 3D</title>
+<style>
+/* VOICE: calm, quiet control surface for a wall tablet — the home is the hero, chrome stays out of the way
+   IDEA: an architect's sectional dollhouse model, lit like a real interior
+   PICTURE: full-bleed 3D model; back walls stand tall, near walls are cut so you look inside
+   COLOUR and TYPE: warm stone ground by day, deep ink by night; one warm accent for lights that are on; Inter Tight + Inter
+   LAYOUT: model fills the screen; title and live status chips top-left, room views along the bottom; light and sky follow the real sun and weather */
+:root{--ink:#eef0f3;--soft:#a7aeb8;--glass:rgba(32,37,45,.72);--line:rgba(255,255,255,.1);--warm:#f2a93b;--bgA:#58626e;--bgB:#323943}
+header .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;pointer-events:auto;max-width:min(760px,calc(100vw - 40px))}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 13px;border-radius:999px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:500 13px/1 Inter,sans-serif;color:var(--ink);white-space:nowrap}
+.chip svg{width:17px;height:17px;flex:none;color:var(--soft)}
+.chip .mut{color:var(--soft);font-weight:400}
+.chip.on svg{color:var(--warm)}.chip.hot svg{color:#ff7a3d}
+button.chip{cursor:pointer}
+.alloff{width:100%;margin-top:10px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.empty{color:var(--soft);padding:14px 0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:15px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:radial-gradient(120% 90% at 50% 35%,var(--bgA),var(--bgB));transition:background .6s}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#labels{position:fixed;inset:0;pointer-events:none}
+.lab{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);font:500 13px/1 Inter,sans-serif;cursor:pointer;white-space:nowrap;transition:opacity .2s;min-height:34px}
+.lab .dot{width:12px;height:12px;border-radius:50%;background:transparent;border:2px solid var(--soft)}
+.lab.on .dot{background:var(--warm);border-color:var(--warm);box-shadow:0 0 10px var(--warm)}
+.lab.fan .dot{border-radius:3px}
+.lab.fan.on .dot{background:#5fb3e6;border-color:#5fb3e6;box-shadow:0 0 10px #5fb3e6}
+.lab.info{cursor:default}
+.lab.pending{opacity:.55;cursor:default}.lab.pending .dot{border-style:dashed}
+.lab.na{opacity:.6}.lab.na .dot{border-color:#e2574c}
+.lab.temp{padding:5px 10px;min-height:26px;font-size:12px;cursor:default;gap:4px}
+.lab.temp b{font-weight:500}.lab.temp i{font-style:normal;color:var(--soft)}
+.lab.winopen{background:#e2574c;color:#fff;border-color:#e2574c;cursor:default}
+.lab.info.flame .dot{background:#ff7a3d;border-color:#ff7a3d;box-shadow:0 0 10px #ff7a3d}
+.lab.dim small{color:var(--soft);font:500 12px Inter,sans-serif}
+#toast{position:fixed;left:50%;bottom:88px;transform:translate(-50%,8px);opacity:0;transition:opacity .25s,transform .25s;padding:10px 16px;border-radius:14px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-weight:500;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.dv{padding:10px 0;border-top:1px solid var(--line)}.dv:first-child{border-top:0}
+.dv .t{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dv .n{font-weight:500}.dv .s{color:var(--soft);font-size:13px;margin-top:2px}
+.sw{width:52px;height:30px;border-radius:15px;background:rgba(255,255,255,.18);position:relative;padding:0;min-height:30px;flex:none}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw[aria-checked=true]{background:var(--warm)}.sw[aria-checked=true]::after{transform:translateX(22px)}
+.sw:disabled{opacity:.35}
+.dv input{width:100%;height:36px;accent-color:#f2a93b;margin-top:6px}
+#stage canvas{cursor:pointer}
+#sheet{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.25);z-index:5}
+#sheet.open{display:flex}
+.sh{margin:0 12px 16px;width:min(420px,100%);padding:18px 18px 12px;border-radius:20px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.sh .hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.sh b{font:700 20px "Inter Tight",sans-serif}#shTemp{font:500 15px Inter,sans-serif;color:var(--soft)}
+#shList{max-height:55vh;overflow:auto}
+.sh input{width:100%;height:44px;accent-color:#f2a93b}
+.sh .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+.lab.info .dot{border-radius:3px;border-color:#e2574c}
+.lab:focus-visible,button:focus-visible{outline:2px solid var(--warm);outline-offset:2px}
+body.nolabels .lab{opacity:0;pointer-events:none}
+header{position:fixed;top:max(16px,env(safe-area-inset-top));left:20px;pointer-events:none}
+h1{font:700 26px/1.05 "Inter Tight",sans-serif;margin:0;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--soft);font-size:14px}
+.tr{position:fixed;top:16px;right:16px;display:flex;gap:8px}
+.bar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:16px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}
+button{font:500 14px/1 Inter,sans-serif;color:var(--ink);background:transparent;border:0;border-radius:11px;padding:0 14px;min-height:44px;cursor:pointer;white-space:nowrap}
+.bar button.act{background:var(--ink);color:var(--bgA)}
+.tr button{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--soft)}
+@media (max-width:600px){h1{font-size:21px}header p{font-size:13px}.tr{top:auto;bottom:84px;right:12px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+<header><h1 id="ttl">Casa</h1><div class="chips" id="chips"></div></header>
+<nav class="bar" id="bar"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="shName"><div class="sh"><div class="hd"><b id="shName"></b><span id="shTemp"></span></div><div id="shList"></div><div class="row"><button id="shX">Gata</button></div></div></div>
+<div id="err">Modelul 3D nu s-a putut încărca. Verifică conexiunea și reîncarcă pagina.</div>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script>
+{
+if(!window.THREE||!THREE.OrbitControls){document.getElementById('err').style.display='grid';}else{
+
+/* ---------- Plan parter (cote din proiect A-04, m) ----------
+   x: de la fațada vest (stânga planului) spre est, 0..18.10
+   z: de la fațada spre terase (axa A, jos pe plan) spre nord (axa E), 0..11.60 */
+const LAMPS=[];const W=18.1,L=11.6,TE=.35;
+const T=.1,HI=1.25,HE=2.7;
+
+/* ---------- Renderer ---------- */
+const stage=document.getElementById('stage');
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.shadowMap.enabled=true;R.shadowMap.autoUpdate=false;R.shadowMap.needsUpdate=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+stage.appendChild(R.domElement);
+const S=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(36,1,.1,200);
+const ctl=new THREE.OrbitControls(cam,R.domElement);
+ctl.enableDamping=true;ctl.dampingFactor=.08;ctl.maxPolarAngle=1.42;ctl.minDistance=3;ctl.maxDistance=60;
+const ANI=R.capabilities.getMaxAnisotropy();
+const P=(x,y,z)=>new THREE.Vector3(x-W/2,y,L/2-z); // plan: z în sus pe foaie = -z în lume
+
+/* ---------- Texturi procedurale ---------- */
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+function cv(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ANI;return t}
+const parquet=cv(1024,1024,(g,w,h)=>{const rows=8,ph=h/rows;
+ for(let r=0;r<rows;r++){let x=-rnd()*500;
+  while(x<w){const len=420+rnd()*460,l=30+rnd()*7,hu=23+rnd()*5,sa=34+rnd()*10;
+   g.fillStyle=`hsl(${hu},${sa}%,${l}%)`;g.fillRect(x,r*ph,len,ph);
+   for(let i=0;i<34;i++){g.strokeStyle=`hsla(${hu-5},${sa}%,${l-9-rnd()*7}%,${.08+rnd()*.14})`;g.lineWidth=.6+rnd()*1.6;g.beginPath();const y0=r*ph+3+rnd()*(ph-6);g.moveTo(x,y0);for(let s=0;s<=len;s+=48)g.lineTo(x+s,y0+Math.sin((x+s)/90+i)*2.5);g.stroke()}
+   g.fillStyle='rgba(50,32,15,.45)';g.fillRect(x,r*ph,2,ph);x+=len}
+  g.fillStyle='rgba(50,32,15,.42)';g.fillRect(0,r*ph,w,2)}});
+function tiles(cols,rows,hsl,vari,grout,veins){return cv(512,512,(g,w,h)=>{const sw=w/cols,sh=h/rows;
+ for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){g.fillStyle=`hsl(${hsl[0]},${hsl[1]}%,${hsl[2]+(rnd()-.5)*vari}%)`;g.fillRect(i*sw,j*sh,sw,sh);
+  for(let k=0;k<220;k++){g.fillStyle=`hsla(${hsl[0]},${hsl[1]}%,${hsl[2]+(rnd()-.5)*14}%,.35)`;g.fillRect(i*sw+rnd()*sw,j*sh+rnd()*sh,1.5,1.5)}
+  if(veins)for(let k=0;k<3;k++){g.strokeStyle=`hsla(${hsl[0]},6%,${hsl[2]-18}%,.18)`;g.lineWidth=1+rnd()*1.5;g.beginPath();g.moveTo(i*sw+rnd()*sw,j*sh);g.bezierCurveTo(i*sw+rnd()*sw,j*sh+sh*.3,i*sw+rnd()*sw,j*sh+sh*.7,i*sw+rnd()*sw,j*sh+sh);g.stroke()}}
+ g.strokeStyle=grout;g.lineWidth=3;for(let i=0;i<=cols;i++){g.beginPath();g.moveTo(i*sw,0);g.lineTo(i*sw,h);g.stroke()}for(let j=0;j<=rows;j++){g.beginPath();g.moveTo(0,j*sh);g.lineTo(w,j*sh);g.stroke()}})}
+const gresie=tiles(2,2,[36,9,79],4,'rgba(130,120,108,.75)',true);
+const bathFloor=tiles(4,4,[210,5,46],5,'rgba(200,200,200,.8)',false);
+const bathWall=tiles(4,2,[40,10,93],2,'rgba(170,165,158,.9)',false);
+const wood=(hu,sa,l)=>cv(512,512,(g,w,h)=>{g.fillStyle=`hsl(${hu},${sa}%,${l}%)`;g.fillRect(0,0,w,h);for(let i=0;i<170;i++){g.strokeStyle=`hsla(${hu},${sa}%,${l-10+rnd()*8}%,${.12+rnd()*.22})`;g.lineWidth=.5+rnd()*2;const y=rnd()*h;g.beginPath();g.moveTo(0,y);for(let x=0;x<=w;x+=32)g.lineTo(x,y+Math.sin(x/80+i)*3.5);g.stroke()}});
+const speck=(base,dots,n,a)=>cv(256,256,(g,w,h)=>{g.fillStyle=base;g.fillRect(0,0,w,h);for(let i=0;i<n;i++){g.fillStyle=dots[i%dots.length];g.globalAlpha=a*rnd();g.fillRect(rnd()*w,rnd()*h,1+rnd()*2,1+rnd()*2)}g.globalAlpha=1});
+const rugTex=(c1,c2)=>cv(256,256,(g,w,h)=>{g.fillStyle=c1;g.fillRect(0,0,w,h);g.strokeStyle=c2;g.globalAlpha=.35;for(let i=0;i<w;i+=4){g.lineWidth=1+rnd();g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.stroke()}g.globalAlpha=.5;g.lineWidth=6;g.strokeRect(14,14,w-28,h-28);g.globalAlpha=1});
+
+/* ---------- Materiale ---------- */
+const lin=h=>new THREE.Color(h).convertSRGBToLinear();
+function M(o){const m=new THREE.MeshStandardMaterial({color:o.c?lin(o.c):0xffffff,roughness:o.r!==undefined?o.r:.7,metalness:o.m||0});if(o.map)m.map=o.map;if(o.t){m.transparent=true;m.opacity=o.t;m.depthWrite=false}if(o.e){m.emissive=lin(o.e);m.emissiveIntensity=0}return m}
+const wallM=M({c:'#ece8e1',r:.95}),capM=M({c:'#3b3834',r:.9});
+const wallMats=[wallM,wallM,capM,wallM,wallM,wallM];
+const frameM=M({c:'#2d2e30',r:.45,m:.3}),glassM=M({c:'#b8d3e3',r:.05,t:.22}),sillM=M({c:'#dcd7cf',r:.4});
+const oakM=M({map:wood(33,42,56),r:.55}),walnutM=M({map:wood(24,34,30),r:.5}),doorM=M({map:wood(26,30,24),r:.5});
+const frontM=M({c:'#f1efea',r:.4}),plinthM=M({c:'#3b3834',r:.8}),stoneM=M({map:speck('#2b2b2d',['#9a9a9a','#555'],2600,.8),r:.32});
+const steelM=M({c:'#c3c7cb',r:.28,m:.85}),blackM=M({c:'#151618',r:.25}),darkGlassM=M({c:'#0e0f11',r:.08,m:.2});
+const screenM=M({c:'#0d0f12',r:.12,e:'#5b7ba6'});
+const ceramicM=M({c:'#fbfbf9',r:.12}),waterM=M({c:'#dbe6ec',r:.05});
+const fabricM=M({map:speck('#7b8591',['#5d6670','#9aa3ad'],5000,.6),r:1}),cushM=M({map:speck('#9ba4ae',['#7d8691','#c1c8cf'],4000,.5),r:1});
+const greyFabM=M({map:speck('#8e8a84',['#6f6b66','#aaa59f'],4000,.5),r:1});
+const linenM=M({c:'#f6f4ef',r:.95}),duvet1M=M({map:speck('#93a38b',['#7d8c76','#a9b8a2'],3000,.4),r:1}),duvet2M=M({map:speck('#cdb79a',['#b9a283','#dccbb2'],3000,.4),r:1});
+const rugLivM=M({map:rugTex('#d8d0c3','#a99c88'),r:1}),rugBedM=M({map:rugTex('#cfd3d6','#8f979e'),r:1}),rugHallM=M({map:rugTex('#b9a58a','#6e5d48'),r:1});
+const brassM=M({c:'#b8925a',r:.35,m:.75}),plantM=M({c:'#4d7a43',r:.85}),potM=M({c:'#c8b8a2',r:.9});
+const boilerM=M({c:'#f6f6f4',r:.3}),pipeM=M({c:'#b0a79a',r:.35,m:.7});
+const shadowGround=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({opacity:.18}));
+shadowGround.rotation.x=-Math.PI/2;shadowGround.position.y=-.01;shadowGround.receiveShadow=true;S.add(shadowGround);
+
+const ROOMS={};const shadeM=M({c:'#efe6d6',r:.8});
+function radTex(stops){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),gr=g.createRadialGradient(64,64,0,64,64,64);stops.forEach(([o,a])=>gr.addColorStop(o,`rgba(255,255,255,${a})`));g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
+const glowTex=radTex([[0,1],[.18,.6],[.45,.15],[1,0]]),poolTex=radTex([[0,.9],[.35,.45],[.7,.12],[1,0]]);
+/* ---------- Ajutoare geometrie ---------- */
+function B(x1,z1,x2,z2,y,h,mat,o){o=o||{};const m=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.001,x2-x1),Math.max(.001,h),Math.max(.001,z2-z1)),mat);m.position.copy(P((x1+x2)/2,y+h/2,(z1+z2)/2));m.castShadow=o.cast!==false;m.receiveShadow=true;S.add(m);return m}
+function Cy(x,z,y,rad,h,mat,sx,sz,o){o=o||{};const m=new THREE.Mesh(new THREE.CylinderGeometry(o.r2!==undefined?o.r2:rad,rad,h,40),mat);m.position.copy(P(x,y+h/2,z));m.scale.set(sx||1,1,sz||1);m.castShadow=o.cast!==false;m.receiveShadow=true;S.add(m);return m}
+function F(x1,z1,x2,z2,tex,size,r){const t=tex.clone();t.needsUpdate=true;t.repeat.set((x2-x1)/size,(z2-z1)/size);t.offset.set(x1/size,-z2/size);const m=new THREE.Mesh(new THREE.PlaneGeometry(x2-x1,z2-z1),M({map:t,r}));m.rotation.x=-Math.PI/2;m.position.copy(P((x1+x2)/2,.004,(z1+z2)/2));m.receiveShadow=true;S.add(m)}
+function tilePanel(x1,z1,x2,z2,h,list){const len=Math.max(x2-x1,z2-z1),t=bathWall.clone();t.needsUpdate=true;t.repeat.set(len/1.2,h/1.2);const m=B(x1,z1,x2,z2,0,h,M({map:t,r:.2}),{cast:false});if(list)list.push({m,y0:0,y1:h});return m}
+
+/* ---------- Dispozitive controlabile (lumini + ventilator) ---------- */
+// lights: [[x,y,z,putereNoapte,distanta]] ; label: poziția etichetei
+function dev(id,name,kind,lights,lab,color){const col=lin(color||'#ffd09a');const pls=lights.map(([x,y,z,i,d,o])=>{o=o||{};let pl;const ceil=y>2;
+  if(ceil||o.dir){pl=new THREE.SpotLight(col,0,d||7.5,o.angle||(ceil?1.15:.8),o.pen!=null?o.pen:.9,2);pl.position.copy(P(x,y,z));const dd=o.dir||[0,-1,0];pl.target.position.copy(P(x+dd[0],y+dd[1],z+dd[2]));S.add(pl.target);
+   if(o.shadow!==false){pl.castShadow=true;pl.shadow.mapSize.set(512,512);pl.shadow.bias=-.002;pl.shadow.normalBias=.03;pl.shadow.camera.near=.1;pl.shadow.camera.far=d||7.5;pl.shadow.camera.layers.enable(2)}}
+  else{pl=new THREE.PointLight(col,0,d||7.5,2);pl.position.copy(P(x,y,z))}
+  if(ceil||o.pool){const r=o.pr||(d||7)*.32,rm=o.room||[x-r,z-r,x+r,z+r],x1=Math.max(x-r,rm[0]),x2=Math.min(x+r,rm[2]),z1=Math.max(z-r,rm[1]),z2=Math.min(z+r,rm[3]);
+   if(x2>x1&&z2>z1){const g=new THREE.PlaneGeometry(x2-x1,z2-z1),uv=g.attributes.uv,pos=g.attributes.position;
+    for(let k=0;k<pos.count;k++){const wx=(x1+x2)/2+pos.getX(k),wz=(z1+z2)/2+pos.getY(k);uv.setXY(k,(wx-x)/(2*r)+.5,(wz-z)/(2*r)+.5)}
+    const pool=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:poolTex,color:new THREE.Color(color||'#ffcf96'),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));pool.rotation.x=-Math.PI/2;pool.position.copy(P((x1+x2)/2,o.py||.02,(z1+z2)/2));pool.userData.fx=1;pool.renderOrder=2;S.add(pool);pl.userData.pool=pool}}
+  const gl=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:new THREE.Color(color||'#ffd8a8'),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));gl.position.copy(P(x,ceil?2.44:y+.05,z));const gs=o.gs||(ceil?1.1:.55);gl.scale.set(gs,gs,1);gl.userData.fx=1;S.add(gl);pl.userData.glow=gl;
+  pl.userData.max=i||2.1;S.add(pl);return pl});
+ ROOMS[id]={id,name,kind,pls,mats:[],on:false,cur:0,tgt:0,pos:P(lab[0],lab[1],lab[2])};return ROOMS[id]}
+function lampMat(id){const m=M({c:'#f4ead8',r:.6,e:'#ffcf8a'});ROOMS[id].mats.push(m);return m}
+function ceilingLamp(id,x,z){LAMPS.push([id,x,z]);Cy(x,z,2.5,.17,.05,boilerM,1,1,{cast:false});Cy(x,z,2.47,.15,.03,lampMat(id),1,1,{cast:false})}
+/* ---------- Pereți exteriori cu secțiune dinamică ---------- */
+// fiecare perete exterior are un plan (axa, coordonata fețe exterioare, normala spre exterior);
+// când camera e de partea exterioară, peretele se taie la HI ca să se vadă înăuntru
+const WALLS={},EXTH={};
+const reg=(w,m,y0,y1)=>WALLS[w].items.push({m,y0,y1});
+function clip(it,C){const top=Math.min(it.y1,C),h=top-it.y0;if(h<=.002){it.m.visible=false;return}it.m.visible=true;it.m.scale.y=h/(it.y1-it.y0);it.m.position.y=it.y0+h/2}
+// run:'x' = perete care merge de-a lungul lui x (la z=c); 'z' = de-a lungul lui z (la x=c). n = sensul exteriorului.
+function ext(id,run,c,a,b,n,ops){WALLS[id]={run,c,n,items:[]};const th=n<0?[c,c+TE]:[c-TE,c];
+ const seg=(u,v,y0,y1)=>{const m=run==='x'?B(u,th[0],v,th[1],y0,y1-y0,wallMats):B(th[0],u,th[1],v,y0,y1-y0,wallMats);reg(id,m,y0,y1)};
+ let p=a;(ops||[]).sort((q,r)=>q.a-r.a).forEach(o=>{if(o.a>p)seg(p,o.a,0,HE);if(o.sill>0)seg(o.a,o.b,0,o.sill);if(o.top<HE)seg(o.a,o.b,o.top,HE);p=o.b});if(b>p)seg(p,b,0,HE);
+ (ops||[]).forEach(o=>{if(o.glass!==false)glaze(id,o.a,o.b,o.sill,o.top,o.b-o.a>1.2,o.gm)})}
+function glaze(id,a,b,y0,y1,mull,gm){const w=WALLS[id],mid=w.n<0?w.c+TE/2:w.c-TE/2,f=.05;
+ const bx=(u,v,yy,h,mat,d,cast)=>{d=d||.05;const m=w.run==='x'?B(u,mid-d,v,mid+d,yy,h,mat,{cast}):B(mid-d,u,mid+d,v,yy,h,mat,{cast});reg(id,m,yy,yy+h);return m};
+ bx(a,b,y0,y1-y0,gm||glassM,.015,false);
+ bx(a,a+f,y0,y1-y0,frameM);bx(b-f,b,y0,y1-y0,frameM);bx(a,b,y0,f,frameM);bx(a,b,y1-f,f,frameM);
+ if(mull){const k=Math.max(2,Math.round((b-a)/1.1));for(let i=1;i<k;i++){const m=a+i*(b-a)/k;bx(m-.025,m+.025,y0,y1-y0,frameM)}}
+ if(y0>.1){const inn=w.n<0?1:-1,s1=w.c-w.n*TE,si=[s1,s1+inn*.17].sort((p,q)=>p-q);const m=w.run==='x'?B(a-.04,si[0],b+.04,si[1],y0-.03,.03,sillM):B(si[0],a-.04,si[1],b+.04,y0-.03,.03,sillM);reg(id,m,y0-.03,y0)}}
+const winG={master:M({c:'#b8d3e3',r:.05,t:.22}),bed1:M({c:'#b8d3e3',r:.05,t:.22}),bed2:M({c:'#b8d3e3',r:.05,t:.22}),living:M({c:'#b8d3e3',r:.05,t:.22})};
+const D=(a,b,top)=>({a,b,sill:0,top:top||2.1}),Wn=(a,b,sill,top,gm)=>({a,b,sill,top,gm});
+// fațada spre terase (sud pe plan)
+ext('s','x',0,0,16.1,-1,[D(1.15,1.85),Object.assign(D(3.55,5.15),{gm:winG.master}),Object.assign(D(9.5,12.65,2.3),{gm:winG.living}),D(14.4,15.0)]);
+ext('kn','z',16.1,0,5.3,1,[Wn(.8,3.6,1.0,2.1)]);           // peretele bucătăriei (fereastra de deasupra blatului)
+ext('ks','x',5.3,16.1,18.1,-1,[]);                          // retragerea de lângă bucătărie
+ext('e','z',18.1,5.3,11.6,1,[Wn(7.6,9.1,.9,2.1,winG.bed2),Wn(10.3,11.1,1.2,2.1)]);
+ext('n2','x',11.6,9.0,18.1,1,[Wn(10.6,12.1,.45,2.25,winG.bed1)]);
+ext('pr','z',9.0,9.6,11.6,-1,[]);ext('pb','x',9.6,5.75,9.0,1,[{a:6.8,b:8.0,sill:0,top:2.15,glass:false}]);ext('pl','z',5.75,9.6,11.6,1,[]);
+ext('n1','x',11.6,0,5.75,1,[Wn(3.9,4.8,1.2,2.1)]);
+ext('w','z',0,0,11.6,-1,[Wn(6.6,7.4,1.2,2.0)]);
+// ușa de la intrare (pe peretele retras al porticului)
+reg('pb',B(6.82,9.6-.06,7.98,9.6-.02,0,2.12,doorM),0,2.12);
+reg('pb',B(7.82,9.6-.02,7.88,9.6+.02,.95,.35,steelM),.95,1.3);
+[[6.74,6.82],[7.98,8.06]].forEach(([a,b])=>reg('pb',B(a,9.6-.08,b,9.6,0,2.2,frameM),0,2.2));
+
+/* ---------- Pereți interiori (joși, cu umbră plină) ---------- */
+const blockM=new THREE.MeshBasicMaterial({color:0});
+function iw(alongX,c,s1,s2,t,gaps){gaps=gaps||[];let p=s1;
+ const seg=(a,b)=>{const m=alongX?B(a,c-t/2,b,c+t/2,0,HI,wallMats):B(c-t/2,a,c+t/2,b,0,HI,wallMats);const k=alongX?B(a,c-t/2,b,c+t/2,HI,HE+.2-HI,blockM):B(c-t/2,a,c+t/2,b,HI,HE+.2-HI,blockM);k.layers.set(2);k.receiveShadow=false;return m};
+ const thr=(a,b)=>alongX?B(a,c-t/2,b,c+t/2,0,.012,walnutM,{cast:false}):B(c-t/2,a,c+t/2,b,0,.012,walnutM,{cast:false});
+ gaps.sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{if(a>p)seg(p,a);thr(a,b);p=Math.max(p,b)});if(s2>p)seg(p,s2)}
+iw(true,5.3,TE,6.3,.25,[[1.0,1.9]]);             // linia B: ușa băii mari e din dressing
+iw(true,8.25,TE,5.7,.25);                        // linia D: centrala / băi
+iw(false,3.62,5.42,8.13,.15);                    // între cele două băi
+iw(false,5.58,5.3,9.6,.25,[[7.3,8.1],[8.45,9.2]]); // hol: baia mică și camera centralei
+iw(false,6.18,TE,5.3,.25,[[4.2,5.1]]);           // dormitor matrimonial / living
+iw(false,2.45,TE,4.4,.15);                       // dressing
+iw(false,9.17,7.25,9.6,.3);                      // hol / dormitor 1
+iw(true,7.25,9.02,14.18,.25,[[9.45,10.35]]);     // dormitor 1 jos
+iw(false,14.05,7.25,11.25,.25);                  // dormitor 1 / dormitor 2 + baie
+iw(false,13.55,5.3,7.38,.25,[[5.9,6.8]]);        // ușa dormitorului 2
+iw(true,9.55,14.18,17.75,.15,[[16.85,17.65]]);   // baia dormitorului 2
+iw(true,5.3,13.3,16.1,.3);                       // bucătărie / dormitor 2
+iw(false,13.35,4.4,5.3,.3);                      // spaletul bucătăriei
+
+/* ---------- Pardoseli ---------- */
+function Fy(x1,z1,x2,z2,tex,size,r,y){F(x1,z1,x2,z2,tex,size,r);const m=S.children[S.children.length-1];m.position.y=y||.004;return m}
+// parchet
+Fy(TE,TE,6.3,5.3,parquet,1.6,.5);                // dressing + dormitor matrimonial
+Fy(6.3,TE,13.3,5.3,parquet,1.6,.5);              // living
+Fy(5.58,5.3,6.45,7.25,parquet,1.6,.55);Fy(8.85,5.3,13.55,7.25,parquet,1.6,.55);Fy(6.45,6.35,8.85,7.25,parquet,1.6,.55);Fy(6.45,5.3,8.85,5.45,parquet,1.6,.55);
+Fy(5.58,7.25,9.17,9.6-TE,parquet,1.6,.55);       // hol spre intrare
+Fy(9.17,7.25,14.05,11.6-TE,parquet,1.6,.55);     // dormitor 1
+Fy(13.55,5.3,18.1-TE,9.55,parquet,1.6,.55);      // dormitor 2
+// gresie
+Fy(13.3,TE,16.1-TE,5.3,gresie,1.2,.35,.006);     // bucătărie
+Fy(TE,8.25,5.75-TE,11.6-TE,gresie,1.2,.35);      // centrala
+Fy(TE,5.3,3.62,8.25,bathFloor,1.2,.3);Fy(3.62,5.3,5.58,8.25,bathFloor,1.2,.3);Fy(14.05,9.55,18.1-TE,11.6-TE,bathFloor,1.2,.3);
+const terraceT=tiles(2,2,[30,8,64],5,'rgba(90,82,72,.8)',false);
+Fy(3.2,-2.45,14.1,0,terraceT,1.2,.6);Fy(5.75,9.6,9.0,11.6,terraceT,1.2,.6);
+// placa terasei + soclu
+B(3.2,-2.45,14.1,0,-.7,.7,M({c:'#b9b2a6',r:.9}),{cast:false});[[0,0,16.1,5.3],[0,5.3,18.1,9.6],[0,9.6,5.75,11.6],[9.0,9.6,18.1,11.6]].forEach(([a,b,c,d])=>B(a,b,c,d,-.7,.698,plinthM,{cast:false}));B(5.75,9.6,9.0,11.6,-.7,.698,M({c:'#b9b2a6',r:.9}),{cast:false});
+shadowGround.position.y=-.71;
+
+/* ---------- Mobilier: ajutoare în coordonate locale ---------- */
+// grupul are originea pe perete; local +z = spre cameră
+function grp(x,z,dir){const g=new THREE.Group();g.position.copy(P(x,0,z));g.rotation.y={'+z':Math.PI,'+x':Math.PI/2,'-z':0,'-x':-Math.PI/2}[dir];S.add(g);return g}
+function gb(g,x1,z1,x2,z2,y,h,mat,o){o=o||{};const m=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.001,x2-x1),Math.max(.001,h),Math.max(.001,z2-z1)),mat);m.position.set((x1+x2)/2,y+h/2,(z1+z2)/2);m.castShadow=o.cast!==false;m.receiveShadow=true;g.add(m);return m}
+function gc(g,x,z,y,r,h,mat,sx,sz,o){o=o||{};const m=new THREE.Mesh(new THREE.CylinderGeometry(o.r2!==undefined?o.r2:r,r,h,36),mat);m.position.set(x,y+h/2,z);m.scale.set(sx||1,1,sz||1);m.castShadow=o.cast!==false;m.receiveShadow=true;g.add(m);return m}
+function bed(g,w,len,duvM,throwC){gb(g,-w/2-.06,0,w/2+.06,.08,0,1.05,greyFabM);gb(g,-w/2,.08,w/2,len,.08,.24,greyFabM);gb(g,-w/2+.03,.11,w/2-.03,len-.03,.32,.2,linenM);
+ gb(g,-w/2+.02,.62,w/2-.02,len-.02,.5,.05,duvM);gb(g,-w/2+.01,len-.45,w/2-.01,len-.01,.505,.05,M({c:throwC,r:1}));
+ const pw=(w-.2)/2;[[-w/2+.08,-w/2+.08+pw],[w/2-.08-pw,w/2-.08]].forEach(([a,b])=>gb(g,a,.1,b,.5,.52,.13,linenM));
+ [-w/2-.52,w/2+.07].forEach(x=>{gb(g,x,.02,x+.45,.44,.05,.45,walnutM);gc(g,x+.225,.23,.5,.07,.05,brassM);gc(g,x+.225,.23,.55,.012,.2,brassM);gc(g,x+.225,.23,.72,.13,.18,shadeM,1,1,{r2:.1})})}
+function wardrobe(g,w,d){gb(g,-w/2,0,w/2,d,0,2.3,frontM);const n=Math.max(1,Math.round(w/.5));
+ for(let i=0;i<n;i++){const u=-w/2+i*w/n,v=-w/2+(i+1)*w/n;if(i)gb(g,u-.002,d,u+.002,d+.004,.04,2.25,plinthM,{cast:false});const hx=i%2?u+.07:v-.07;gb(g,hx-.01,d,hx+.01,d+.025,.85,.45,brassM)}}
+function chair(g,x,z,rot){const c=new THREE.Group();c.position.set(x,0,z);c.rotation.y=rot||0;g.add(c);gb(c,-.22,-.22,.22,.22,.44,.05,greyFabM);[[-.18,-.18],[.18,-.18],[-.18,.18],[.18,.18]].forEach(([a,b])=>gc(c,a,b,0,.014,.44,blackM));gb(c,-.2,-.22,.2,-.19,.49,.42,oakM)}
+const TVM={};function tvMat(id){return TVM[id]||(TVM[id]=M({c:'#0d0f12',r:.12,e:'#4d6aa6'}))}
+function chairAt(x,z,dir){chair(grp(x,z,dir),0,0,0)}
+function tileB(x1,z1,x2,z2,h){const len=Math.max(x2-x1,z2-z1),t=bathWall.clone();t.needsUpdate=true;t.repeat.set(len/1.2,h/1.2);return B(x1,z1,x2,z2,0,h,M({map:t,r:.2}),{cast:false})}
+function toilet(g){gb(g,-.19,0,.19,.17,0,.82,ceramicM);gc(g,0,.42,0,.5,.4,ceramicM,.38,.52);gc(g,0,.42,.4,.5,.03,frontM,.4,.54)}
+function vanity(g,w){gb(g,-w/2,0,w/2,.46,.3,.5,walnutM);gb(g,-w/2,0,w/2,.47,.8,.05,ceramicM);gb(g,-w/2+.1,.08,w/2-.1,.38,.85,.004,waterM,{cast:false});gc(g,0,.06,.85,.014,.2,steelM);}
+function shower(g,w,d){gb(g,-w/2,0,w/2,d,0,.05,ceramicM);gb(g,-w/2+.04,d-.02,w/2,d,.05,1.95,glassM,{cast:false});gc(g,0,.08,1.95,.12,.02,steelM);gb(g,-.015,0,.015,.06,1.0,.95,steelM)}
+function tile(g,x1,z1,x2,z2,h){const len=Math.max(x2-x1,z2-z1),t=bathWall.clone();t.needsUpdate=true;t.repeat.set(len/1.2,h/1.2);return gb(g,x1,z1,x2,z2,0,h,M({map:t,r:.2}),{cast:false})}
+
+/* ---------- Living ---------- */
+// semineu în colțul dinspre dormitor, cu coș de fum
+B(6.31,TE,7.15,1.05,0,1.0,M({c:'#d8d3cb',r:.8}));B(6.45,1.0,6.95,1.06,.12,.55,blackM,{cast:false});
+const emberM=M({c:'#2a1408',r:.9,e:'#ff7a2e'});emberM.emissiveIntensity=.9;B(6.5,.9,6.9,1.0,.14,.08,emberM,{cast:false});
+B(6.45,.45,7.0,.9,1.0,HE-1.0,M({c:'#cfc9bf',r:.85}));
+// canapea cu spatele spre hol, măsuță, fotoliu, covor
+{const g=grp(8.45,4.55,'-z'),w=2.4;gb(g,-w/2+.05,.05,w/2-.05,.9,0,.08,blackM);gb(g,-w/2,0,w/2,.95,.08,.32,fabricM);gb(g,-w/2+.15,0,w/2-.15,.24,.4,.45,fabricM);gb(g,-w/2,0,-w/2+.17,.95,.4,.24,fabricM);gb(g,w/2-.17,0,w/2,.95,.4,.24,fabricM);
+ for(let i=0;i<3;i++){const a=-w/2+.18+i*(w-.36)/3,b=a+(w-.36)/3-.02;gb(g,a,.25,b,.92,.4,.13,cushM);gb(g,a+.03,.22,b-.03,.4,.5,.4,cushM)}}
+B(7.15,1.9,9.75,3.95,0,.012,rugLivM,{cast:false});
+Cy(8.35,2.85,.36,.55,.035,walnutM,1.0,.7);[[-.35,-.2],[.35,-.2],[-.35,.2],[.35,.2]].forEach(([a,b])=>Cy(8.35+a,2.85+b,0,.018,.36,blackM));
+{const g=grp(9.75,2.75,'-x');gb(g,-.42,0,.42,.8,.1,.32,greyFabM);gb(g,-.42,0,.42,.2,.42,.42,greyFabM);gb(g,-.42,0,-.3,.8,.42,.2,greyFabM);gb(g,.3,0,.42,.8,.42,.2,greyFabM)}
+Cy(12.9,.6,0,.22,.42,potM,1,1,{r2:.26});[[0,.8,.3],[.08,1.05,.22],[-.1,1.1,.2],[.04,1.3,.15]].forEach(([d,y,r])=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),plantM);m.position.copy(P(12.9+d,y,.6+d));m.castShadow=true;S.add(m)});
+dev('living','Living','light',[[8.45,2.6,3.2,2.4,8,{room:[6.3,TE,13.3,5.3]}]],[8.45,2.3,3.2]);ceilingLamp('living',8.45,3.2);
+// masa de 6 persoane
+const tx=10.85,tz=2.65;B(tx-.45,tz-.95,tx+.45,tz+.95,.73,.04,oakM);[[-.38,-.85],[.38,-.85],[-.38,.85],[.38,.85]].forEach(([a,b])=>B(tx+a-.03,tz+b-.03,tx+a+.03,tz+b+.03,0,.73,blackM));
+[-.62,0,.62].forEach(d=>{chairAt(tx-.45-.32,tz+d,'+x');chairAt(tx+.45+.32,tz+d,'-x')});
+dev('dining','Masă','light',[[tx,1.6,tz,2.1,6]],[tx,2.05,tz]);[-.5,.5].forEach(d=>{Cy(tx,tz+d,1.75,.004,HE-1.75,blackM,1,1,{cast:false});Cy(tx,tz+d,1.55,.2,.2,lampMat('dining'),1,1,{r2:.05})});
+
+/* ---------- Bucătărie ---------- */
+// mobilier pe peretele estic, sub fereastră; frigider + cuptor în coloană lângă peretele dormitorului
+const kx2=16.1-TE,kx1=kx2-.62,CH=.88;
+function kRun(z1,z2){B(kx1+.06,z1,kx2,z2,0,.1,plinthM);B(kx1+.02,z1,kx2,z2,.1,CH-.1,frontM);B(kx1-.02,z1,kx2,z2,CH,.04,stoneM);
+ const n=Math.max(1,Math.round((z2-z1)/.6));for(let i=0;i<n;i++){const u=z1+i*(z2-z1)/n,v=z1+(i+1)*(z2-z1)/n;B(kx1+.008,u+.06,kx1+.02,v-.06,CH-.1,.014,steelM,{cast:false});if(i)B(kx1+.015,u-.002,kx1+.02,u+.002,.12,CH-.14,plinthM,{cast:false})}}
+kRun(.4,3.75);
+// chiuveta sub fereastră, plita spre terasă
+B(kx1+.1,2.15,kx2-.1,2.95,CH+.036,.006,steelM,{cast:false});Cy(kx2-.06,2.55,CH+.04,.018,.3,steelM);B(kx2-.26,2.538,kx2-.06,2.562,CH+.31,.025,steelM);
+B(kx1+.02,.6,kx2-.05,1.2,CH+.04,.004,darkGlassM,{cast:false});[[.15,.15,.09],[.15,.45,.07],[.42,.15,.07],[.42,.45,.09]].forEach(([a,b,r])=>Cy(kx1+.05+a,.6+b,CH+.044,r,.003,steelM,1,1,{cast:false}));
+B(kx1,3.75,kx2,4.95,0,2.2,frontM);B(kx1-.004,3.8,kx1,4.33,.95,.04,steelM,{cast:false});B(kx1-.01,4.35,kx1,4.9,.35,.6,darkGlassM);B(kx1-.012,4.4,kx1-.01,4.85,1.0,.015,steelM,{cast:false});
+// insula spre living, cu scaune înalte
+const ix1=12.5,ix2=13.4,iz1=1.4,iz2=3.6;
+B(ix1+.06,iz1+.06,ix2-.06,iz2-.06,0,.1,plinthM);B(ix1+.03,iz1+.03,ix2-.03,iz2-.03,.1,CH-.1,walnutM);B(ix1-.15,iz1,ix2,iz2,CH,.04,stoneM);
+[1.95,3.05].forEach(z=>{Cy(ix1-.45,z,0,.16,.02,blackM);Cy(ix1-.45,z,.02,.022,.62,blackM);Cy(ix1-.45,z,.64,.19,.05,greyFabM)});
+dev('island','Insulă','light',[[(ix1+ix2)/2,1.75,(iz1+iz2)/2,1.9,5]],[(ix1+ix2)/2,2.1,(iz1+iz2)/2]);
+[iz1+.45,(iz1+iz2)/2,iz2-.45].forEach(z=>{Cy((ix1+ix2)/2,z,1.85,.004,HE-1.85,blackM,1,1,{cast:false});Cy((ix1+ix2)/2,z,1.68,.11,.17,lampMat('island'),1,1,{r2:.04})});
+dev('kitchen','Bucătărie','light',[[14.55,2.6,2.7,2.2,7,{room:[13.3,TE,16.1-TE,5.3]}]],[14.55,2.3,2.7]);ceilingLamp('kitchen',14.55,2.7);
+
+/* ---------- Scara spre beci ---------- */
+const sx1=6.45,sx2=8.85,sz1=5.45,sz2=6.35,voidM=M({c:'#1c1d20',r:1});
+B(sx1,sz1,sx2,sz2,-2.6,.02,voidM,{cast:false});B(sx1-.02,sz1,sx1,sz2,-2.6,2.6,voidM,{cast:false});B(sx2,sz1,sx2+.02,sz2,-2.6,2.6,voidM,{cast:false});
+B(sx1,sz1-.02,sx2,sz1,-2.6,2.6,voidM,{cast:false});B(sx1,sz2,sx2,sz2+.02,-2.6,2.6,voidM,{cast:false});
+for(let i=0;i<9;i++){const x=sx1+i*.27;B(x,sz1,x+.27,sz2,-(i+1)*.19,.04,oakM)}
+B(sx1,sz2-.01,sx2,sz2+.01,0,.95,glassM,{cast:false});B(sx1,sz2-.02,sx2,sz2+.02,.95,.04,steelM);
+B(sx1+.3,sz1-.01,sx2,sz1+.01,0,.95,glassM,{cast:false});B(sx1+.3,sz1-.02,sx2,sz1+.02,.95,.04,steelM);
+B(sx2-.01,sz1,sx2+.01,sz2,0,.95,glassM,{cast:false});B(sx2-.02,sz1,sx2+.02,sz2,.95,.04,steelM);
+
+/* ---------- Hol ---------- */
+{const g=grp(9.17-.15,8.45,'-x');gb(g,-.75,0,.75,.38,0,.9,frontM);gb(g,-.75,0,.75,.4,.9,.03,oakM)}
+B(6.6,7.5,8.2,9.0,0,.012,rugHallM,{cast:false});
+dev('hall','Hol','light',[[7.35,2.6,8.2,1.9,6,{room:[5.7,7.25,9.05,9.25]}],[10.9,2.6,6.3,1.8,6,{room:[5.7,5.3,13.55,7.25],shadow:false}]],[7.35,2.3,8.2]);ceilingLamp('hall',7.35,8.2);ceilingLamp('hall',10.9,6.3);
+
+/* ---------- Dormitor matrimonial + dressing ---------- */
+{const g=grp(2.53,2.7,'+x');bed(g,1.6,2.05,duvet2M,'#8c6d4f')}
+B(3.0,1.0,4.9,4.4,0,.012,rugBedM,{cast:false});
+{const g=grp(6.06,2.7,'-x');gb(g,-.8,0,.8,.42,.08,.42,walnutM);gb(g,-.77,0,.77,.4,0,.08,blackM);const tw=1.0,th=.57;gb(g,-tw/2,.03,tw/2,.07,1.0,th,blackM);gb(g,-tw/2+.01,.07,tw/2-.01,.072,1.01,th-.02,tvMat('tv_master'),{cast:false})}
+dev('tv_master','TV dormitor','tv',[[5.9,1.25,2.7,.9,3.2,{dir:[-1,-.25,0],angle:1.0,shadow:false,gs:.01}]],[5.95,1.75,2.7],'#9db6ff');
+dev('master','Dormitor','light',[[4.3,2.6,2.7,2.2,6.5,{room:[2.45,TE,6.18,5.3]}]],[4.3,2.3,2.7]);ceilingLamp('master',4.3,2.7);
+{const g=grp(TE,2.7,'+x');wardrobe(g,4.1,.6)}
+{const g=grp(2.38,1.55,'-x');wardrobe(g,1.6,.45)}
+dev('dressing','Dressing','light',[[1.4,2.6,2.6,1.4,4,{room:[TE,TE,2.45,5.3],shadow:false}]],[1.4,2.3,2.6]);ceilingLamp('dressing',1.4,2.6);
+
+/* ---------- Baia mare (cu cadă) și baia mică ---------- */
+tileB(TE,8.12,3.55,8.13,HI);tileB(3.54,5.42,3.555,8.13,HI);tileB(TE,5.42,1.0,5.43,HI);tileB(1.9,5.42,3.55,5.43,HI);
+{const t=bathWall.clone();t.needsUpdate=true;t.repeat.set(2.7/1.2,2.1/1.2);reg('w',B(TE,5.42,TE+.012,8.13,0,2.1,M({map:t,r:.2}),{cast:false}),0,2.1)}
+// cadă liberă (ovală) sub fereastră, duș în colț, lavoar pe peretele vestic, vas + bideu pe peretele despărțitor
+Cy(1.45,7.55,0,.85,.58,ceramicM,1,.42);Cy(1.45,7.55,.5,.78,.08,waterM,1,.38,{cast:false});Cy(2.35,7.55,.58,.02,.25,steelM);
+{const g=grp(3.06,8.12,'-z');shower(g,.9,.9)}
+{const g=grp(TE,6.15,'+x');vanity(g,.9)}
+{const g=grp(3.545,6.55,'-x');toilet(g)}{const g=grp(3.545,5.95,'-x');gb(g,-.18,0,.18,.55,0,.4,ceramicM)}
+dev('bath','Baie','light',[[1.95,2.6,6.8,1.7,4.5,{room:[TE,5.42,3.55,8.13]}]],[1.95,2.3,6.8]);ceilingLamp('bath',1.95,6.8);
+tileB(3.7,8.12,5.46,8.13,HI);tileB(3.695,5.42,3.705,8.13,HI);tileB(5.45,5.42,5.46,7.3,HI);tileB(3.7,5.42,5.46,5.43,HI);
+{const g=grp(4.5,5.43,'+z');shower(g,1.5,.85)}
+{const g=grp(3.7,7.6,'+x');vanity(g,.6)}{const g=grp(3.7,6.75,'+x');toilet(g)}
+dev('wc','Baie mică','light',[[4.55,2.6,7.0,1.4,3.5,{room:[3.7,5.42,5.46,8.13],shadow:false}]],[4.55,2.3,7.0]);ceilingLamp('wc',4.55,7.0);
+
+/* ---------- Dressing de intrare: haine, încălțăminte, mașina de spălat + uscătorul ---------- */
+{const g=grp(TE,9.85,'+x');wardrobe(g,2.7,.6)}
+const nz=11.6-TE,wmM=M({c:'#f4f4f2',r:.3});
+function machine(x1){B(x1,nz-.6,x1+.6,nz,0,.85,wmM);B(x1+.03,nz-.605,x1+.57,nz-.6,.72,.1,M({c:'#e1e3e5',r:.3}),{cast:false});
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.17,.025,12,40),steelM);ring.position.copy(P(x1+.3,.4,nz-.61));S.add(ring);
+ const port=new THREE.Mesh(new THREE.CircleGeometry(.15,32),darkGlassM);port.position.copy(P(x1+.3,.4,nz-.607));S.add(port)}
+machine(1.2);machine(1.85);
+B(2.5,nz-.6,3.65,nz,0,.86,frontM);B(1.15,nz-.62,3.68,nz,.86,.04,oakM);B(1.15,nz-.35,3.68,nz,1.55,.65,frontM);
+Cy(3.05,nz-.9,0,.2,.45,M({c:'#cdbf9f',r:1}),1,1,{r2:.22});
+{const g=grp(2.4,8.375,'+z');gb(g,-1.1,0,1.1,.36,0,.48,walnutM);gb(g,-1.08,.01,1.08,.35,.48,.08,greyFabM);for(let i=-3;i<=3;i++)gb(g,i*.3-.12,.05,i*.3+.12,.3,.04,.06,i%2?blackM:M({c:'#8c6d4f',r:.8}))}
+{const x=4.75,z=8.75;Cy(x,z,0,.18,.03,blackM);Cy(x,z,.03,.018,1.75,blackM);[0,1,2,3].forEach(k=>{const a=k*Math.PI/2;Cy(x+Math.cos(a)*.13,z+Math.sin(a)*.13,1.62,.014,.12,blackM)});B(x-.2,z-.05,x+.15,z+.15,1.2,.5,M({c:'#4b5560',r:1}))}
+B(1.3,9.1,3.6,10.4,0,.012,rugHallM,{cast:false});
+dev('laundry','Dressing intrare','light',[[2.9,2.6,9.8,1.6,5,{room:[TE,8.25,5.4,11.25],shadow:false}]],[2.9,2.3,9.8]);ceilingLamp('laundry',2.9,9.8);
+
+/* ---------- Dormitor 1 ---------- */
+{const g=grp(11.55,7.38,'+z');bed(g,1.6,2.05,duvet1M,'#5f6e58')}
+B(10.6,9.6,12.5,10.9,0,.012,rugBedM,{cast:false});
+{const g=grp(9.32,9.4,'+x');wardrobe(g,2.4,.6)}
+{const g=grp(13.92,9.9,'-x');gb(g,-.65,0,.65,.65,.72,.035,oakM);gb(g,-.65,0,-.615,.65,0,.72,blackM);gb(g,.615,0,.65,.65,0,.72,blackM);gb(g,-.3,.08,.3,.1,.8,.36,blackM);
+ gb(g,-.23,.75,.23,1.15,.46,.06,greyFabM);gb(g,-.23,1.12,.23,1.16,.5,.45,greyFabM);gc(g,0,.95,0,.02,.46,blackM)}
+dev('bed1','Dormitor 1','light',[[11.6,2.6,9.4,2.2,6.5,{room:[9.32,7.38,13.92,11.25]}]],[11.6,2.3,9.9]);ceilingLamp('bed1',11.6,9.9);
+
+/* ---------- Dormitor 2 + baia lui ---------- */
+{const g=grp(15.95,9.48,'-z');bed(g,1.6,2.05,duvet2M,'#8c6d4f')}
+B(14.9,5.9,17.0,7.6,0,.012,rugBedM,{cast:false});
+{const g=grp(14.95,5.45,'+z');wardrobe(g,2.1,.6)}
+dev('bed2','Dormitor 2','light',[[15.95,2.6,7.1,2.2,6.5,{room:[13.55,5.45,17.75,9.48]}]],[15.95,2.3,7.1]);ceilingLamp('bed2',15.95,7.1);
+tileB(14.18,9.62,14.19,11.25,HI);tileB(14.18,9.62,16.85,9.63,HI);
+{const t=bathWall.clone();t.needsUpdate=true;t.repeat.set(1.6/1.2,2.1/1.2);reg('e',B(17.74,9.62,17.75,11.25,0,2.1,M({map:t,r:.2}),{cast:false}),0,2.1);}
+{const g=grp(14.68,11.25,'-z');shower(g,1.0,1.0)}
+{const g=grp(15.8,11.25,'-z');vanity(g,.8)}{const g=grp(17.75,10.85,'-x');toilet(g)}
+dev('bath2','Baie dormitor','light',[[16.0,2.6,10.45,1.5,4,{room:[14.18,9.62,17.75,11.25],shadow:false}]],[16.0,2.3,10.45]);ceilingLamp('bath2',16.0,10.45);
+
+/* ---------- Terase + intrare ---------- */
+// stâlpii și grinda terasei acoperite, balustradă, trepte, masă de exterior
+[[9.1,-2.3],[14.0,-2.3]].forEach(([x,z])=>B(x-.15,z-.15,x+.15,z+.15,0,HE,M({c:'#e6e1d8',r:.9})));
+B(9.0,-2.45,14.1,-2.15,HE-.3,.3,M({c:'#e6e1d8',r:.9}));
+const railM=M({c:'#2d2e30',r:.5,m:.4});
+[[3.2,-2.45,4.6,-2.43],[9.7,-2.45,14.1,-2.43]].forEach(([a,b,c,d])=>{B(a,b,c,d,.95,.04,railM);for(let x=a+.1;x<c;x+=.12)B(x-.01,b,x+.01,d,0,.95,railM,{cast:false})});
+for(let x=-2.43;x<0;x+=.12)B(3.2,x-.01,3.22,x+.01,0,.95,railM,{cast:false});B(3.2,-2.45,3.22,0,.95,.04,railM);
+for(let i=0;i<4;i++)B(4.6,-2.45-(i+1)*.3,9.7,-2.45-i*.3,-.7,.7-(i+1)*.175,M({c:'#b9b2a6',r:.9}),{cast:false});
+{const x=11.6,z=-1.25;B(x-.45,z-.45,x+.45,z+.45,.73,.04,oakM);B(x-.04,z-.04,x+.04,z+.04,0,.73,blackM);chairAt(x,z-.75,'+z');chairAt(x,z+.75,'-z');chairAt(x-.75,z,'+x');chairAt(x+.75,z,'-x')}
+[5.6,6.3].forEach((x,i)=>{B(x-.3,-1.6,x+.3,-.8,.1,.3,M({c:'#c9c2b6',r:1}));B(x-.3,-.85,x+.3,-.8,.4,.4,M({c:'#c9c2b6',r:1}))});
+// aplice negre pe fațadă, câte două lângă fiecare ușă de terasă (se aprind împreună)
+const sconceM=M({c:'#18191b',r:.45,m:.3});
+const sconce=(id,x)=>{B(x-.08,-.12,x+.08,0,1.88,.24,sconceM);B(x-.06,-.115,x+.06,-.005,1.87,.012,lampMat(id),{cast:false});B(x-.06,-.115,x+.06,-.005,2.115,.01,lampMat(id),{cast:false})};
+const sc=(x)=>[x,1.85,-.14,1.5,4.5,{dir:[0,-1,-.55],angle:1.1,pool:1,pr:2.0,room:[3.2,-2.45,14.1,0],shadow:false,gs:.45}];
+dev('terrace_master','Terasă · aplice dormitor','light',[sc(3.3),sc(5.4)],[4.35,2.4,-.5],'#ffc98a');[3.3,5.4].forEach(x=>sconce('terrace_master',x));
+dev('terrace_living','Terasă · aplice living','light',[sc(9.25),sc(12.9)],[11.1,2.6,-.35],'#ffc98a');[9.25,12.9].forEach(x=>sconce('terrace_living',x));
+// acoperiș translucid peste terasa acoperită + lumina de tavan din fața ușii livingului
+reg('s',B(9.0,-2.45,14.1,0,HE,.04,M({c:'#e9eef0',r:.2,t:.28}),{cast:false}),HE,HE+.04);[-1.6,-.8].forEach(z=>reg('s',B(9.0,z-.05,14.1,z+.05,HE-.12,.12,M({c:'#e6e1d8',r:.9})),HE-.12,HE));
+dev('terrace_ceiling','Terasă · tavan','light',[[11.1,2.5,-1.25,1.9,6,{room:[9.0,-2.45,14.1,0],shadow:false}]],[11.1,2.25,-1.25]);
+Cy(11.1,-1.25,2.55,.012,HE-2.55,blackM,1,1,{cast:false});Cy(11.1,-1.25,2.5,.17,.05,sconceM,1,1,{cast:false});Cy(11.1,-1.25,2.47,.15,.03,lampMat('terrace_ceiling'),1,1,{cast:false});LAMPS.push(['terrace_ceiling',11.1,-1.25]);
+
+/* ---------- Draperii motorizate (ușa mare din living, ușa dormitorului) ---------- */
+const curtainM=M({map:speck('#ddd6ca',['#cfc7b9','#e8e2d8'],3000,.5),r:1});curtainM.side=THREE.DoubleSide;
+function curtain(id,name,x1,x2,lab){const zc=TE+.13,y0=.02,y1=2.5,H=y1-y0,half=(x2-x1)/2,stack=.24;
+ B(x1-.06,zc-.02,x2+.06,zc+.02,y1,.035,steelM);
+ const panels=[-1,1].map(sd=>{const g=new THREE.Group(),n=9;for(let i=0;i<n;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(1.02/n,H,.025),curtainM);m.position.set(-sd*(i+.5)/n,0,i%2?.03:-.03);m.castShadow=true;m.receiveShadow=true;g.add(m)}
+  g.position.copy(P(sd<0?x1:x2,y0+H/2,zc));S.add(g);reg('s',g,y0,y1);return g});
+ const r=dev(id,name,'cover',[],lab);r.onStep=c=>{const w=stack+(half-stack)*(1-c);panels.forEach(g=>g.scale.x=w)};r.onStep(0);
+ return{x1,x2,zc}}
+const curL=curtain('curtain_living','Draperie living',9.4,12.75,[11.1,1.6,TE+.3]);
+const curM=curtain('curtain_master','Draperie dormitor',3.45,5.25,[4.35,1.6,TE+.3]);
+
+/* ---------- Televizoare ---------- */
+// living: pe peretele dinspre terasă, în fața canapelei
+B(7.75,TE,9.15,TE+.42,.1,.42,walnutM);B(7.78,TE,9.12,TE+.4,0,.1,blackM);
+{const tw=1.23,th=.7,x=8.45;reg('s',B(x-tw/2,TE,x+tw/2,TE+.04,1.0,th,blackM),1.0,1.0+th);reg('s',B(x-tw/2+.01,TE+.04,x+tw/2-.01,TE+.042,1.01,th-.02,tvMat('tv_living'),{cast:false}),1.01,.99+th)}
+dev('tv_living','TV living','tv',[[8.45,1.3,TE+.15,.9,3.2,{dir:[0,-.25,1],angle:1.0,shadow:false,gs:.01}]],[8.45,1.05,TE+.5],'#9db6ff');
+// dormitor 2: pe peretele dinspre bucătărie, în fața patului
+{const z=5.3+TE,x=16.9,tw=.96,th=.55;B(x-.5,z,x+.5,z+.38,.1,.4,walnutM);reg('ks',B(x-tw/2,z,x+tw/2,z+.04,1.0,th,blackM),1.0,1.0+th);reg('ks',B(x-tw/2+.01,z+.04,x+tw/2-.01,z+.042,1.01,th-.02,tvMat('tv_bed2'),{cast:false}),1.01,.99+th)}
+dev('tv_bed2','TV dormitor 2','tv',[[16.9,1.3,5.3+TE+.15,.9,3.2,{dir:[0,-.25,1],angle:1.0,shadow:false,gs:.01}]],[16.9,1.05,5.3+TE+.5],'#9db6ff');
+dev('entry','Intrare','light',[[7.4,2.2,9.85,1.5,4,{dir:[0,-1,.6],angle:1.2,pool:1,pr:1.8,room:[5.75,9.6,9.0,11.6],shadow:false}]],[7.4,2.55,10.4],'#ffc98a');
+reg('pb',B(7.33,9.6,7.47,9.66,2.3,.18,boilerM),2.3,2.48);reg('pb',B(7.35,9.66,7.45,9.666,2.32,.14,lampMat('entry'),{cast:false}),2.32,2.46);
+
+/* ---------- Tablou electric: lângă ușa de intrare, în stânga cum intri ---------- */
+const pzw=9.6-TE,pxc=8.5;
+reg('pb',B(pxc-.2,pzw-.11,pxc+.2,pzw,1.45,.55,M({c:'#e9e7e2',r:.45})),1.45,2.0);
+reg('pb',B(pxc-.17,pzw-.115,pxc+.17,pzw-.11,1.5,.45,M({c:'#d6d3cc',r:.4}),{cast:false}),1.5,1.95);
+const led=B(pxc+.1,pzw-.12,pxc+.13,pzw-.112,1.88,.02,M({c:'#3fbf6a',r:.3,e:'#3fbf6a'}),{cast:false});led.material.emissiveIntensity=1.4;reg('pb',led,1.88,1.9);
+
+Object.entries(TVM).forEach(([id,m])=>ROOMS[id]&&ROOMS[id].mats.push(m));
+/* ---------- Zone de atingere (proxy-uri invizibile) ---------- */
+const HIT=[];
+function proxy(o,geo,pos){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));m.position.copy(pos);Object.assign(m.userData,o);S.add(m);HIT.push(m);return m}
+const sph=r=>new THREE.SphereGeometry(r,12,8);
+LAMPS.forEach(([id,x,z])=>proxy({dev:id},new THREE.CylinderGeometry(.32,.32,.3,12),P(x,2.4,z)));
+proxy({dev:'dining'},new THREE.BoxGeometry(.5,.4,1.5),P(tx,1.6,tz));
+proxy({dev:'island'},new THREE.BoxGeometry(.4,.35,2.0),P((ix1+ix2)/2,1.75,(iz1+iz2)/2));
+[3.3,5.4].forEach(x=>proxy({dev:'terrace_master'},sph(.22),P(x,2.0,-.08)));[9.25,12.9].forEach(x=>proxy({dev:'terrace_living'},sph(.22),P(x,2.0,-.08)));
+proxy({dev:'curtain_living'},new THREE.BoxGeometry(curL.x2-curL.x1,1.1,.2),P((curL.x1+curL.x2)/2,.7,curL.zc));proxy({dev:'curtain_master'},new THREE.BoxGeometry(curM.x2-curM.x1,1.1,.2),P((curM.x1+curM.x2)/2,.7,curM.zc));
+proxy({dev:'tv_living'},new THREE.BoxGeometry(1.4,.9,.35),P(8.45,1.0,TE+.15));proxy({dev:'tv_master'},new THREE.BoxGeometry(.35,.8,1.2),P(5.95,1.25,2.7));proxy({dev:'tv_bed2'},new THREE.BoxGeometry(1.1,.8,.35),P(16.9,1.0,5.3+TE+.15));
+proxy({dev:'entry',need:'pb'},sph(.3),P(7.4,2.25,9.75));
+proxy({pop:'panel',need:'pb'},new THREE.BoxGeometry(.55,.7,.3),P(pxc,1.72,pzw-.1));
+/* ---------- Lumină naturală: zi calmă, noapte mai deschisă ---------- */
+const hemi=new THREE.HemisphereLight(lin('#dfe6ee'),lin('#7d7466'),.8);S.add(hemi);
+const sun=new THREE.DirectionalLight(lin('#fff1dc'),1.7);sun.position.copy(P(W+5,13,-5));sun.target.position.copy(P(W/2,0,L/2));S.add(sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:70});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;sun.shadow.radius=3;
+let nf=0,fanSpeed=0;
+function applyLight(){
+ Object.values(ROOMS).forEach(r=>{r.tgt=r.on?(r.level==null?1:Math.max(.08,r.level)):0});
+ fanSpeed=0;
+ renderChips();
+ if(sheet.classList.contains('open'))renderSheet()}
+function stepLights(){Object.values(ROOMS).forEach(r=>{if(Math.abs(r.tgt-r.cur)<.002&&r.done)return;R.shadowMap.needsUpdate=true;r.cur+=(r.tgt-r.cur)*(reduce?1:.14);r.done=Math.abs(r.tgt-r.cur)<.002;const c=r.cur;
+  r.pls.forEach(pl=>{pl.intensity=c*pl.userData.max*(.35+.65*nf);const u=pl.userData;if(u.pool)u.pool.material.opacity=c*(.14+.36*nf);if(u.glow)u.glow.material.opacity=c*(.3+.55*nf)});
+  r.mats.forEach(m=>m.emissiveIntensity=c*(1+1.4*nf));if(r.onStep)r.onStep(c)})}
+const markDirty=()=>Object.values(ROOMS).forEach(r=>r.done=false);
+
+/* ---------- Etichete discrete: doar temperatură/umiditate + alerte ---------- */
+const labelsEl=document.getElementById('labels'),LABS=[];
+const chip=(pos,cls)=>{const e=document.createElement('div');e.className='lab '+cls;e.style.display='none';labelsEl.appendChild(e);LABS.push({el:e,pos});return e};
+const TEMPS={living:chip(P(7.0,.3,1.6),'temp'),kitchen:chip(P(14.6,.3,4.3),'temp'),hall:chip(P(7.4,.3,8.9),'temp'),master:chip(P(5.2,.3,.9),'temp'),bed1:chip(P(13.1,.3,10.7),'temp'),bed2:chip(P(17.0,.3,6.0),'temp'),bath:chip(P(1.0,.3,5.9),'temp'),laundry:chip(P(4.6,.3,10.6),'temp')};
+const WINS={master:chip(P(4.35,2.35,-.25),'winopen'),living:chip(P(11.1,2.55,-.25),'winopen'),bed1:chip(P(11.35,2.45,11.85),'winopen'),bed2:chip(P(18.35,2.35,8.35),'winopen')};
+const v3=new THREE.Vector3();
+function placeLabels(){const w=innerWidth,h=innerHeight;LABS.forEach(l=>{if(l.el.style.display==='none')return;v3.copy(l.pos).project(cam);if(v3.z>1||Math.abs(v3.x)>1.1||Math.abs(v3.y)>1.1){l.el.style.visibility='hidden';return}l.el.style.visibility='visible';l.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-50%)`})}
+
+/* ---------- Vederi ---------- */
+const VIEWS=[
+ {id:'ansamblu',n:'Ansamblu',p:P(-3,21,-11),t:P(W/2+.5,0,L/2-.5)},
+ {id:'plan',n:'Plan',p:P(W/2,30,L/2-1.5-.01),t:P(W/2,0,L/2-1.5)},
+ {id:'zi',n:'Living',p:P(7.2,6.8,-5.2),t:P(10.6,.3,2.8)},
+ {id:'bucatarie',n:'Bucătărie',p:P(10.8,4.6,-2.6),t:P(14.4,.8,2.8)},
+ {id:'matrimonial',n:'Dormitor',p:P(.6,6.5,-4.2),t:P(3.4,.3,2.6)},
+ {id:'dormitoare',n:'Dormitoare 1–2',p:P(W+3.8,10.5,L+4.5),t:P(13.6,0,8.4)},
+ {id:'bai',n:'Băi',p:P(-3.6,8.2,6.6),t:P(2.6,.3,6.8)},
+ {id:'hol',n:'Hol',p:P(7.4,8.2,L+5.5),t:P(8.6,.3,6.8)},
+ {id:'intrare',n:'Dressing intrare',p:P(7.6,6.2,6.4),t:P(2.6,.4,10.0)},
+ {id:'terasa',n:'Terasă',p:P(12.5,6,-9.5),t:P(8.4,.6,-.8)}];
+const bar=document.getElementById('bar');
+VIEWS.forEach(v=>{const b=document.createElement('button');b.textContent=v.n;b.id='v-'+v.id;b.onclick=()=>go(v);bar.appendChild(b);v.b=b});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;let anim=null;
+function fitP(v){const p=v.p.clone();if(cam.aspect<1&&v.id!=='plan'){p.sub(v.t).multiplyScalar(1.45).add(v.t)}else if(cam.aspect<1){p.y*=1.5}return p}
+function go(v,instant){VIEWS.forEach(x=>x.b.classList.toggle('act',x===v));const p=fitP(v);
+ if(instant||reduce){cam.position.copy(p);ctl.target.copy(v.t);anim=null}else anim={s:performance.now(),p0:cam.position.clone(),q0:ctl.target.clone(),p1:p,q1:v.t.clone()}}
+ctl.addEventListener('start',()=>{anim=null;VIEWS.forEach(x=>x.b.classList.remove('act'))});
+
+/* ---------- Zi / noapte ---------- */
+/* ---------- Mediu: soare + vreme reale (fără buton zi/noapte) ---------- */
+const ENV={elev:null,azim:180,cond:null,cloud:null,north:0};let INFO={};
+const CLOUD={'clear-night':0,sunny:0,partlycloudy:.45,cloudy:.85,fog:.9,hail:.95,lightning:.95,'lightning-rainy':.95,pouring:1,rainy:.9,snowy:.9,'snowy-rainy':.9,windy:.3,'windy-variant':.5,exceptional:.6};
+const lerp=(a,b,t)=>a+(b-a)*t,c01=v=>Math.max(0,Math.min(1,v)),mixC=(a,b,t)=>new THREE.Color(a).lerp(new THREE.Color(b),t);
+function clockElev(){const d=new Date(),h=d.getHours()+d.getMinutes()/60;return Math.sin((h-6.5)/13*Math.PI)*40}
+const PREC={mode:null};
+{const n=900,inB=(x,z)=>Math.abs(x)<W/2+.4&&Math.abs(z)<L/2+.4,pt=()=>{let x,z;do{x=(Math.random()-.5)*(W+7);z=(Math.random()-.5)*(L+7)}while(inB(x,z));return[x,z]};
+ const g=new THREE.BufferGeometry(),p=new Float32Array(n*6);for(let i=0;i<n;i++){const[x,z]=pt(),y=Math.random()*9;p.set([x,y,z,x+.02,y-.38,z],i*6)}g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ PREC.rain=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xaec4dd,transparent:true,opacity:.35}));
+ const g2=new THREE.BufferGeometry(),q=new Float32Array(n*3);for(let i=0;i<n;i++){const[x,z]=pt();q.set([x,Math.random()*9,z],i*3)}g2.setAttribute('position',new THREE.BufferAttribute(q,3));
+ PREC.snow=new THREE.Points(g2,new THREE.PointsMaterial({color:0xffffff,size:.07,transparent:true,opacity:.85,depthWrite:false}));
+ [PREC.rain,PREC.snow].forEach(o=>{o.visible=false;o.raycast=()=>{};o.userData.fx=1;S.add(o)})}
+function stepPrec(){if(!PREC.mode||reduce)return;const o=PREC.mode==='rain'?PREC.rain:PREC.snow,a=o.geometry.attributes.position,arr=a.array;
+ if(PREC.mode==='rain'){for(let i=0;i<arr.length;i+=6){arr[i+1]-=.22;arr[i+4]-=.22;if(arr[i+4]<0){arr[i+1]+=9;arr[i+4]+=9}}}
+ else{const t=performance.now()/1000;for(let i=0;i<arr.length;i+=3){arr[i+1]-=.012;arr[i]+=Math.sin(t+i)*.002;if(arr[i+1]<0)arr[i+1]+=9}}
+ a.needsUpdate=true}
+function applyEnv(){const el=ENV.elev!=null?ENV.elev:clockElev();nf=c01((4-el)/10);const day=1-nf;
+ const c=ENV.cloud!=null?c01(ENV.cloud/100):(CLOUD[ENV.cond]!=null?CLOUD[ENV.cond]:.2);
+ const dusk=c01(1-Math.abs(el-2)/12)*day*(1-c*.6);
+ const az=((ENV.azim==null?180:ENV.azim)+(ENV.north||0))*Math.PI/180,eh=Math.sin(Math.max(el,4)*Math.PI/180);
+ sun.position.set(-Math.cos(az)*26,6+eh*26,-Math.sin(az)*26); // nordul casei e spre stânga planului (săgeata N din A-04)
+ sun.intensity=day*lerp(1.8,.35,c)+nf*.28;
+ sun.color.copy(mixC('#fff1dc','#ffad6b',dusk).lerp(new THREE.Color('#9fb3dd'),nf)).convertSRGBToLinear();
+ hemi.intensity=lerp(lerp(.75,1.0,c),.2,nf);
+ hemi.color.copy(mixC('#dfe6ee','#c9ced5',c).lerp(new THREE.Color('#e9b8a0'),dusk*.5).lerp(new THREE.Color('#6d7ea3'),nf)).convertSRGBToLinear();
+ hemi.groundColor.copy(mixC('#7d7466','#2a2620',nf)).convertSRGBToLinear();
+ R.toneMappingExposure=lerp(.98,1.3,nf);screenM.emissiveIntensity=lerp(.04,.3,nf);
+ const A=mixC('#5d6b7a','#6a6f76',c).lerp(new THREE.Color('#6b5a63'),dusk*.6).lerp(new THREE.Color('#2e3848'),nf),Bc=mixC('#343c46','#3b3f45',c).lerp(new THREE.Color('#3a2f38'),dusk*.6).lerp(new THREE.Color('#171d28'),nf);
+ document.body.style.setProperty('--bgA','#'+A.getHexString());document.body.style.setProperty('--bgB','#'+Bc.getHexString());
+ const k=ENV.cond||'';PREC.mode=/snow/.test(k)?'snow':/rain|pour|hail|lightning-rainy/.test(k)?'rain':null;
+ PREC.rain.visible=PREC.mode==='rain';PREC.snow.visible=PREC.mode==='snow';
+ R.shadowMap.needsUpdate=true;markDirty()}
+if(!embeddedHost())setInterval(()=>{if(!hostSeen)applyEnv()},60000);
+function embeddedHost(){return window.parent!==window}
+
+/* ---------- Chip-uri de stare (sub titlu) ---------- */
+const ICON={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+ cloud:'<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+ rain:'<path d="M7 14h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>',
+ snow:'<path d="M7 14h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z"/><path d="M9 18h.01M13 20h.01M17 18h.01"/>',
+ home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
+ flame:'<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 0 2 1 3 2 3 0-3-1-5.5.5-8z"/>',
+ bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'};
+const COND_RO={'clear-night':'Senin',sunny:'Însorit',partlycloudy:'Parțial noros',cloudy:'Înnorat',fog:'Ceață',hail:'Grindină',lightning:'Furtună','lightning-rainy':'Furtună',pouring:'Ploaie torențială',rainy:'Ploaie',snowy:'Ninsoare','snowy-rainy':'Lapoviță',windy:'Vânt','windy-variant':'Vânt',exceptional:'Vreme extremă'};
+const svgI=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+let HIDE=[],hdrKey='';
+function reportHdr(){if(!hostSeen)return;const b=document.getElementById('chips').getBoundingClientRect(),t=document.getElementById('ttl').getBoundingClientRect();
+ const v={type:'hdr',left:Math.round(t.left),top:Math.round(Math.max(b.bottom,t.bottom))};if(!Number.isFinite(v.top)||!Number.isFinite(v.left))return;const k=v.left+','+v.top;if(k!==hdrKey){hdrKey=k;send(v)}}
+addEventListener('resize',()=>setTimeout(reportHdr,60));
+function renderChips(){_renderChips();reportHdr()}
+function _renderChips(){const box=document.getElementById('chips');if(!box)return;box.textContent='';const I=INFO,k=ENV.cond||'';
+ const mk=(key,icon,main,sub,act,cls)=>{if(HIDE.includes(key))return;const b=document.createElement(act?'button':'div');b.className='chip'+(cls?' '+cls:'');b.innerHTML=svgI(icon);const s1=document.createElement('span');s1.textContent=main;b.appendChild(s1);if(sub){const s2=document.createElement('span');s2.className='mut';s2.textContent=sub;b.appendChild(s2)}if(act)b.onclick=act;box.appendChild(b)};
+ if(I.out!=null||k){const ic=/snow/.test(k)?'snow':/rain|pour|hail|lightning/.test(k)?'rain':/cloud|fog/.test(k)?'cloud':nf>.5?'moon':'sun';
+  mk('weather',ic,I.out!=null?fmt(I.out)+'°':'—',COND_RO[k]||'',hostSeen&&I.weather?()=>send({type:'more-info',entity:I.weather}):null)}
+ const ts=Object.values(lastTemps).map(t=>t&&t.t).filter(v=>v!=null);if(ts.length)mk('indoor','home',fmt(ts.reduce((a,b)=>a+b,0)/ts.length)+'°','în casă');
+ const on=Object.values(ROOMS).filter(r=>r.on&&r.kind==='light').length;
+ mk('lights','bulb',on?`${on} ${on===1?'lumină':'lumini'}`:'Lumini stinse',null,()=>openSheet('__on'),on?'on':'');
+ if(I.flow!=null)mk('boiler','flame','Tur '+fmt(I.flow)+'°',I.flame?(I.power!=null?fmt(I.power)+' kW':'arde'):null,hostSeen?()=>send({type:'popup',id:'boiler'}):null,I.flame?'hot':'');
+ if(I.power_w!=null)mk('power','bolt',Math.round(I.power_w)+' W',I.energy!=null?fmt(I.energy)+' kWh azi':null,hostSeen?()=>send({type:'popup',id:'panel'}):null)}
+
+
+/* ---------- Camere și interacțiune directă pe model ---------- */
+const ZONES={
+ living:{n:'Living',devs:['living','dining','island','curtain_living','tv_living'],temp:'living'},
+ dining:{n:'Masă',devs:['dining','living','island','curtain_living','tv_living'],temp:'living'},
+ kitchen:{n:'Bucătărie',devs:['kitchen','island','dining'],temp:'kitchen'},
+ hall:{n:'Hol',devs:['hall','entry'],temp:'hall'},
+ master:{n:'Dormitor',devs:['master','dressing','curtain_master','tv_master'],temp:'master'},
+ dressing:{n:'Dressing',devs:['dressing','master'],temp:'master'},
+ bath:{n:'Baie',devs:['bath'],temp:'bath'},
+ wc:{n:'Baie mică',devs:['wc'],temp:'bath'},
+ laundry:{n:'Dressing intrare',devs:['laundry','hall'],temp:'laundry'},
+ bed1:{n:'Dormitor 1',devs:['bed1'],temp:'bed1'},
+ bed2:{n:'Dormitor 2',devs:['bed2','bath2','tv_bed2'],temp:'bed2'},
+ bath2:{n:'Baie dormitor',devs:['bath2','bed2'],temp:'bed2'},
+ terrace:{n:'Terasă',devs:['terrace_living','terrace_ceiling','terrace_master'],temp:null},
+ entry:{n:'Intrare',devs:['entry','hall'],temp:null}};
+const zoneOf=id=>Object.keys(ZONES).find(k=>ZONES[k].devs[0]===id)||Object.keys(ZONES).find(k=>ZONES[k].devs.includes(id));
+const ZR=[['terrace',3.1,-2.6,14.2,0],['entry',5.75,9.6,9.0,11.7],['dressing',0,0,2.45,5.3],['master',2.45,0,6.18,5.3],['kitchen',13.3,0,16.1,5.3],['dining',9.9,0,13.3,5.3],['living',6.18,0,9.9,5.3],
+ ['bath',0,5.3,3.62,8.25],['wc',3.62,5.3,5.58,8.25],['laundry',0,8.25,5.75,11.6],['hall',5.58,5.3,13.55,7.25],['hall',5.58,7.25,9.17,9.6],['bed1',9.17,7.25,14.05,11.6],['bath2',14.05,9.55,18.1,11.6],['bed2',13.55,5.3,18.1,9.55]];
+function zoneAt(x,z){const r=ZR.find(([k,a,b,c,d])=>x>=a&&x<c&&z>=b&&z<d);return r?r[0]:null}
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(cx,cy){const rc=R.domElement.getBoundingClientRect();ndc.set((cx-rc.left)/rc.width*2-1,-((cy-rc.top)/rc.height)*2+1);ray.setFromCamera(ndc,cam);
+ for(const h of ray.intersectObjects(S.children,true)){const o=h.object,u=o.userData;
+    if(u.need&&EXTH[u.need]!==HE)continue;
+  if(u.dev||u.pop)return{dev:u.dev,pop:u.pop};
+  if(u.fx||o.isSprite||!o.visible||(o.material&&o.material.opacity===0))continue;
+  const px=h.point.x+W/2,pz=L/2-h.point.z;let z;
+  if(h.face){const n=h.face.normal.clone().transformDirection(o.matrixWorld);
+   if(Math.abs(n.y)<.5)z=zoneAt(px+n.x*.25,pz-n.z*.25);
+   else{z=zoneAt(px,pz);const d=.18;if(h.point.y>.9&&[[d,0],[-d,0],[0,d],[0,-d]].some(([a,b])=>zoneAt(px+a,pz+b)!==z))return null}}
+  else z=zoneAt(px,pz);
+  return z?{zone:z}:null}
+ return null}
+const toastEl=document.getElementById('toast');let toastT=null;
+function toast(t){toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500)}
+const stateWord=r=>r.kind==='light'?(r.on?'aprinsă':'stinsă'):r.kind==='cover'?(r.on?'deschisă':'închisă'):(r.on?'pornit':'oprit');
+function toggle(r){if(r.pending){toast(r.name+' · în lucru');return}if(r.avail===false){toast(r.name+' · indisponibil');return}
+ r.on=!r.on;if(r.on&&r.level===0)r.level=null;markDirty();applyLight();if(hostSeen)send({type:'toggle',id:r.id});toast(r.name+' · '+stateWord(r))}
+function tapZone(z){const zz=ZONES[z],r=zz.devs.map(id=>ROOMS[id]).find(d=>!d.pending&&d.kind==='light');
+ if(!r){toast(zz.n+' · lumina e în lucru');return}toggle(r)}
+// gesturi: atingere = comută, apăsare lungă = panoul camerei
+let pd=null;
+R.domElement.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;pd={x:e.clientX,y:e.clientY,t:performance.now(),long:false};
+ pd.timer=setTimeout(()=>{if(!pd)return;const h=pick(pd.x,pd.y);if(!h)return;pd.long=true;if(h.dev&&ROOMS[h.dev].kind==='tv'&&hostSeen&&!ROOMS[h.dev].pending){send({type:'more-info',id:h.dev});return}const z=h.zone||(h.dev&&zoneOf(h.dev));if(z)openSheet(z)},480)});
+addEventListener('pointermove',e=>{if(pd&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>8){clearTimeout(pd.timer);pd=null}});
+addEventListener('pointerup',e=>{if(!pd)return;clearTimeout(pd.timer);const q=pd;pd=null;if(q.long||performance.now()-q.t>450)return;
+ const h=pick(q.x,q.y);if(!h)return;
+ if(h.pop){hostSeen?send({type:'popup',id:h.pop}):toast(h.pop==='boiler'?'Centrală termică':'Tablou electric');return}
+ if(h.dev)toggle(ROOMS[h.dev]);else if(h.zone)tapZone(h.zone)});
+R.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ---------- Panoul camerei ---------- */
+const sheet=document.getElementById('sheet'),shList=document.getElementById('shList'),shName=document.getElementById('shName'),shTemp=document.getElementById('shTemp');let shZone=null,lastTemps={};
+const fmt=v=>(Math.round(v*10)/10).toLocaleString('ro-RO');
+const tempTxt=k=>{const t=k&&lastTemps[k];return t&&t.t!=null?fmt(t.t)+'°'+(t.h!=null?' · '+Math.round(t.h)+'%':''):''};
+function openSheet(z){shZone=z;sheet.classList.add('open');renderSheet();const f=shList.querySelector('button:not(:disabled)');f&&f.focus()}
+function closeSheet(){sheet.classList.remove('open');shZone=null}
+function renderSheet(){if(!shZone)return;if(shList.contains(document.activeElement)&&document.activeElement.type==='range')return;
+ const zz=shZone==='__on'?{n:'Aprinse acum',devs:Object.keys(ROOMS).filter(id=>ROOMS[id].on&&!ROOMS[id].pending)}:ZONES[shZone];shName.textContent=zz.n;shTemp.textContent=tempTxt(zz.temp);shList.textContent='';
+ zz.devs.forEach(id=>{const r=ROOMS[id],row=document.createElement('div');row.className='dv';
+  const top=document.createElement('div');top.className='t';const tx=document.createElement('div');
+  const n=document.createElement('div');n.className='n';n.textContent=r.name;const st=document.createElement('div');st.className='s';
+  st.textContent=r.pending?'în lucru':r.avail===false?'indisponibil':(stateWord(r)+(r.on&&r.dimmable&&r.level!=null?' · '+Math.round(r.level*100)+'%':''));
+  tx.append(n,st);const sw=document.createElement('button');sw.className='sw';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',!!r.on);sw.setAttribute('aria-label',r.name);sw.disabled=!!r.pending||r.avail===false;
+  sw.onclick=()=>toggle(r);top.append(tx,sw);row.appendChild(top);
+  if(r.dimmable&&!r.pending&&r.avail!==false){const rg=document.createElement('input');rg.type='range';rg.min=0;rg.max=100;rg.step=1;rg.setAttribute('aria-label',r.name+' nivel');rg.value=Math.round((r.on?(r.level==null?1:r.level):0)*100);
+   rg.oninput=()=>{r.level=rg.value/100;r.on=rg.value>0;st.textContent=(r.on?stateWord(r)+' · '+rg.value+'%':stateWord(r));sw.setAttribute('aria-checked',r.on);markDirty();applyLight()};
+   rg.onchange=()=>{if(hostSeen)send({type:'level',id:r.id,value:+rg.value});rg.blur()};row.appendChild(rg)}
+  shList.appendChild(row)});
+ if(shZone==='__on'){if(!zz.devs.length){const e=document.createElement('div');e.className='empty';e.textContent='Totul e stins.';shList.appendChild(e)}else{const b=document.createElement('button');b.className='alloff';b.textContent='Stinge tot';b.onclick=()=>{zz.devs.forEach(id=>{const r=ROOMS[id];if(r.on&&r.avail!==false)toggle(r)});toast('Am stins tot');closeSheet()};shList.appendChild(b)}}}
+document.getElementById('shX').onclick=closeSheet;
+sheet.onclick=e=>{if(e.target===sheet)closeSheet()};
+addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+/* ---------- Legătura cu Home Assistant (cardul gazdă) ---------- */
+const embedded=window.parent!==window;let hostSeen=false;
+const send=m=>{if(embedded)parent.postMessage(Object.assign({src:'a3d-scene'},m),location.origin)};
+addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.src!=='a3d-host')return;if(d.type==='toast'){toast(d.text);return}if(d.type!=='state')return;hostSeen=true;
+ Object.entries(d.devices||{}).forEach(([id,v])=>{const r=ROOMS[id];if(r)Object.assign(r,v)});
+ lastTemps=d.temps||{};
+ Object.entries(TEMPS).forEach(([k,el])=>{const t=tempTxt(k);el.style.display=t?'':'none';el.textContent=t});
+ Object.entries(WINS).forEach(([k,el])=>{const o=!!(d.windows||{})[k];el.style.display=o?'':'none';el.textContent='Fereastră deschisă';winG[k].color=lin(o?'#ff9a7a':'#b8d3e3');winG[k].opacity=o?.45:.22});
+ if(d.title!=null)document.getElementById('ttl').textContent=d.title;
+ HIDE=Array.isArray(d.hide)?d.hide:[];hdrKey='';
+ INFO=d.info||{};
+ if(d.env){Object.assign(ENV,d.env);applyEnv()}
+ markDirty();applyLight()});
+send({type:'ready'});
+
+/* ---------- Bucla ---------- */
+function updWalls(){const lx=cam.position.x+W/2,lz=L/2-cam.position.z;
+ for(const k in WALLS){const w=WALLS[k],v=w.run==='x'?lz:lx,C=(v-w.c)*w.n>0?HI:HE;if(EXTH[k]!==C){EXTH[k]=C;w.items.forEach(it=>clip(it,C));R.shadowMap.needsUpdate=true}}}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<1?48:36;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+go(VIEWS[0],true);applyEnv();applyLight();
+(function loop(now){requestAnimationFrame(loop);
+ if(anim){const k=Math.min(1,(now-anim.s)/1000),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;cam.position.lerpVectors(anim.p0,anim.p1,e);ctl.target.lerpVectors(anim.q0,anim.q1,e);if(k>=1)anim=null}
+ stepLights();stepPrec();ctl.update();updWalls();placeLabels();R.render(S,cam)})(performance.now());
+}
+}
+</script>
+</body>
+</html>
