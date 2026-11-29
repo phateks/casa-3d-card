@@ -17,22 +17,22 @@ Card Lovelace pentru Home Assistant cu modelul 3D al casei din Dobrovăț (parte
 
 **Prin HACS (recomandat):** HACS → ⋮ → Custom repositories → `https://github.com/phateks/casa-3d-card`, tip *Dashboard*. Instalează „Casa 3D”, apoi pune cardul pe un view de tip **Panel** (vezi `example-config.yaml`). În listă apare ca „Casa 3D” (`type: custom:house-3d-card`).
 
-**Manual:** conținutul din `dist/` (sau din `casa-3d-card.zip` din release) în `/config/www/casa-3d-card/`, apoi Setări → Dashboards → ⋮ → Resources → `/local/casa-3d-card/casa-3d-card.js?v=1.2.0`, de tip „JavaScript module”. La fiecare versiune nouă schimbă `?v=`.
+**Manual:** copiază `dist/casa-3d-card.js` în `/config/www/`, apoi Setări → Dashboards → ⋮ → Resources → `/local/casa-3d-card.js?v=1.2.0`, de tip „JavaScript module”. La fiecare versiune nouă schimbă `?v=`.
 
-Cele patru fișiere din `dist/` trebuie să stea împreună: cardul încarcă `scene.html`, `three.min.js` și `OrbitControls.js` din același folder din care a fost încărcat el.
+Cardul e un singur fișier: scena 3D (`src/scene.html`) și Three.js sunt incluse în el la build, iar scena rulează într-un iframe creat din memorie.
 
 ## Release
 
-Release-ul e automat (`.github/workflows/release.yml`). La fiecare push pe `main` care schimbă ceva în `dist/`:
+Release-ul e automat (`.github/workflows/release.yml`). La fiecare push pe `main` care schimbă ceva în `src/` sau `build.mjs`:
 
 1. versiunea crește pornind de la ultimul tag:
    - **patch** implicit (1.2.0 → 1.2.1);
    - **minor** dacă un commit începe cu `feat:` / `minor:` sau conține `#minor` (1.2.0 → 1.3.0);
    - **major** dacă un commit începe cu `major:` / `breaking:` sau conține `#major` / `BREAKING CHANGE` (1.2.0 → 2.0.0);
-2. versiunea se scrie în `dist/casa-3d-card.js` și în README, iar modificările se adaugă în `CHANGELOG.md` (commit `chore(release): vX.Y.Z`);
-3. se face tag-ul `vX.Y.Z` și se publică release-ul cu `casa-3d-card.zip` și lista commit-urilor de la release-ul anterior.
+2. versiunea se scrie în `src/casa-3d-card.js` și în README, se construiește `dist/casa-3d-card.js`, iar modificările se adaugă în `CHANGELOG.md` (commit `chore(release): vX.Y.Z`);
+3. se publică release-ul `vX.Y.Z` cu `casa-3d-card.js` și lista commit-urilor de la release-ul anterior.
 
-Un commit cu `[skip release]` în mesaj nu face release. Din Actions → Release → *Run workflow* poți forța și tipul (patch/minor/major). După un release, fă **Pull** în GitHub Desktop ca să aduci commit-ul cu versiunea nouă. Nu schimba versiunea de mână.
+Un commit cu `[skip release]` în mesaj nu face release. Din Actions → Release → *Run workflow* poți forța și tipul (patch/minor/major). Modifici doar în `src/`; `dist/` îl generează workflow-ul (local: `node build.mjs`). După un release, fă **Pull** în GitHub Desktop. Nu schimba versiunea de mână.
 
 ## Utilizare
 
@@ -44,20 +44,21 @@ Un commit cu `[skip release]` în mesaj nu face release. Din Actions → Release
 ## Structura
 
 ```
-dist/
+src/
   casa-3d-card.js    cardul + editorul vizual
-  scene.html         scena 3D (geometria casei, mobilier, lumini, interacțiune)
-  three.min.js       Three.js r128 (local, fără CDN)
+  scene.html         scena 3D (geometria casei, mobilier, lumini, draperii, TV)
+  three.min.js       Three.js r128
   OrbitControls.js
-docs/
-  plan-parter-A04.pdf  planul după care e făcut modelul
-  *.png                capturi
+build.mjs            construiește dist/casa-3d-card.js (un singur fișier)
+dist/
+  casa-3d-card.js    fișierul pe care îl instalează HACS
+docs/                planul A-04 și capturi
 example-config.yaml
 hacs.json
 .github/workflows/release.yml
 ```
 
-## Coordonatele planului (în `scene.html`)
+## Coordonatele planului (în `src/scene.html`)
 
 - `x`: de la fațada din stânga planului, 0…18,10 m
 - `z`: de la fațada spre terase (axa A, jos pe plan) spre axa E, 0…11,60 m

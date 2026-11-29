@@ -1,15 +1,16 @@
-# Release automat: la fiecare push pe main care schimbă ceva în dist/
+# Release automat: la fiecare push pe main care schimbă ceva în src/ sau build.mjs
 # - calculează versiunea următoare din ultimul tag vX.Y.Z
 #     patch implicit; "feat:" / "minor:" / "#minor" în commit -> minor; "major:" / "BREAKING" / "#major" -> major
-# - scrie versiunea în dist/casa-3d-card.js și README, adaugă intrarea în CHANGELOG.md
-# - face tag-ul, construiește casa-3d-card.zip și publică release-ul cu lista de modificări
+# - scrie versiunea în src/casa-3d-card.js și README, adaugă intrarea în CHANGELOG.md
+# - construiește dist/casa-3d-card.js (un singur fișier: card + scenă + Three.js)
+# - publică release-ul (tag + fișier + lista de modificări, toate deodată)
 # Un commit cu "[skip release]" în mesaj nu declanșează release.
 name: Release
 
 on:
   push:
     branches: [main]
-    paths: ['dist/**']
+    paths: ['src/**', 'build.mjs']
   workflow_dispatch:
     inputs:
       bump:
@@ -41,7 +42,7 @@ jobs:
           last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
           if [ -z "$last" ]; then
             # primul release: păstrează versiunea scrisă în card
-            next=$(grep -oP "H3D_VERSION = '\K[0-9]+\.[0-9]+\.[0-9]+" dist/casa-3d-card.js)
+            next=$(grep -oP "H3D_VERSION = '\K[0-9]+\.[0-9]+\.[0-9]+" src/casa-3d-card.js)
             range=HEAD
           else
             range="$last..HEAD"
@@ -77,7 +78,7 @@ jobs:
             echo
             echo "## Instalare"
             echo
-            echo "HACS → Frontend → Casa 3D → Update, sau manual: conținutul din \`casa-3d-card.zip\` în \`/config/www/casa-3d-card/\` și resursa \`/local/casa-3d-card/casa-3d-card.js?v=$v\`."
+            echo "HACS → Casa 3D → Update, sau manual: \`casa-3d-card.js\` în \`/config/www/\` și resursa \`/local/casa-3d-card.js?v=$v\`."
           } > notes.md
           {
             echo "## v$v — $(date -u +%Y-%m-%d)"
@@ -89,26 +90,27 @@ jobs:
           { echo "# Changelog"; echo; cat changelog.tmp; } > CHANGELOG.md
           rm changelog.tmp
 
-      - name: Scrie versiunea, commit și tag
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Scrie versiunea, construiește și face commit
         run: |
           set -euo pipefail
           v=${{ steps.v.outputs.version }}
-          sed -i -E "s/(H3D_VERSION = ')[0-9]+\.[0-9]+\.[0-9]+'/\1$v'/" dist/casa-3d-card.js
+          sed -i -E "s/(H3D_VERSION = ')[0-9]+\.[0-9]+\.[0-9]+'/\1$v'/" src/casa-3d-card.js
           sed -i -E "s/(casa-3d-card\.js\?v=)[0-9]+\.[0-9]+\.[0-9]+/\1$v/g" README.md
+          node build.mjs
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A dist/casa-3d-card.js README.md CHANGELOG.md
+          git add -A src/casa-3d-card.js dist/casa-3d-card.js README.md CHANGELOG.md
           git diff --cached --quiet || git commit -m "chore(release): v$v [skip release]"
           git push origin HEAD:main
-          git tag "v$v"
-          git push origin "v$v"
-
-      - name: Pachetul
-        run: cd dist && zip -r ../casa-3d-card.zip casa-3d-card.js scene.html three.min.js OrbitControls.js
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Publică release-ul
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=${{ steps.v.outputs.version }}
-          gh release create "v$v" casa-3d-card.zip --title "v$v" --notes-file notes.md
+          gh release create "v$v" dist/casa-3d-card.js --target "$sha" --title "v$v" --notes-file notes.md
